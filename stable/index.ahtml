@@ -447,6 +447,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <ul class="sectlevel2">
 <li><a href="#controller">Controller</a></li>
 <li><a href="#filter">Filter</a></li>
+<li><a href="#websocket_upgrade">WebSocket upgrade</a></li>
 <li><a href="#explicit_configuration">Explicit configuration</a></li>
 </ul>
 </li>
@@ -461,6 +462,9 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#respondoptionsreq"><code>respondOptions(req)</code></a></li>
 <li><a href="#resolveheadersconfig_req"><code>resolveHeaders(config, req)</code></a></li>
 <li><a href="#resolveoptionsresponseconfig_req"><code>resolveOptionsResponse(config, req)</code></a></li>
+<li><a href="#getwebsocketoriginvalidatorreq"><code>getWebSocketOriginValidator(req)</code></a></li>
+<li><a href="#resolvewebsocketoriginvalidatorconfig_req"><code>resolveWebSocketOriginValidator(config, req)</code></a></li>
+<li><a href="#get-request-origin"><code>getRequestOrigin(req)</code></a></li>
 </ul>
 </li>
 </ul>
@@ -487,6 +491,9 @@ Versions 2.x target XP 8+.
 </div>
 <div class="paragraph">
 <p>CORS lets browsers safely make cross-origin requests. This library reads your application&#8217;s <code>.cfg</code> file and produces the correct <code>Access-Control-*</code> response headers, including full preflight (OPTIONS) handling with origin matching, method validation, and header validation.</p>
+</div>
+<div class="paragraph">
+<p>The same <code>cors.origin</code> allowlist can also validate the <code>Origin</code> header of WebSocket upgrades.</p>
 </div>
 </div>
 </div>
@@ -576,6 +583,41 @@ exports.filter = function (req, next) {
 </div>
 </div>
 <div class="sect2">
+<h3 id="websocket_upgrade"><a class="link" href="#websocket_upgrade">WebSocket upgrade</a></h3>
+<div class="paragraph">
+<p>XP checks the <code>Origin</code> header of a WebSocket upgrade against the app&#8217;s own origin and rejects other
+origins with <code>403</code>. To accept the origins listed in <code>cors.origin</code>, return a <code>checkOrigin</code> predicate
+in the <code>webSocket</code> response:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code class="language-js" data-lang="js">var corsLib = require('/lib/enonic/cors');
+
+exports.get = function (req) {
+    return {
+        webSocket: {
+            data: {},
+            checkOrigin: corsLib.getWebSocketOriginValidator(req),
+        },
+    };
+};</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+XP applies a supplied <code>checkOrigin</code> predicate instead of its own same-origin check. The
+predicate returned by this library accepts the app&#8217;s own origin as well as the configured ones.
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
 <h3 id="explicit_configuration"><a class="link" href="#explicit_configuration">Explicit configuration</a></h3>
 <div class="paragraph">
 <p>Pass a config map directly with <code>resolveHeaders</code> or <code>resolveOptionsResponse</code> instead of relying on <code>app.config</code>:</p>
@@ -638,7 +680,7 @@ cors.maxAge = 3600</code></pre>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>cors.origin</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><em>(not set)</em></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Allowed origin(s). When omitted, CORS is disabled and no headers are added. See <a href="#origin-matching">Origin matching</a> below.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Allowed origin(s). When omitted, CORS is disabled, no headers are added, and <code>getWebSocketOriginValidator</code> returns <code>undefined</code>. See <a href="#origin-matching">Origin matching</a> below.</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>cors.credentials</code></p></td>
@@ -714,7 +756,7 @@ cors.origin = ~.*</code></pre>
 <h2 id="api"><a class="link" href="#api">API</a></h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>The library exposes four functions:</p>
+<p>The library exposes seven functions:</p>
 </div>
 <div class="sect2">
 <h3 id="getheadersreq"><a class="link" href="#getheadersreq"><code>getHeaders(req)</code></a></h3>
@@ -924,13 +966,198 @@ exports.options = function (req) {
 };</code></pre>
 </div>
 </div>
+<hr>
+</div>
+<div class="sect2">
+<h3 id="getwebsocketoriginvalidatorreq"><a class="link" href="#getwebsocketoriginvalidatorreq"><code>getWebSocketOriginValidator(req)</code></a></h3>
+<div class="paragraph">
+<p>Returns a <code>checkOrigin</code> predicate for a WebSocket upgrade response, based on <code>app.config</code>.</p>
+</div>
+<div class="paragraph lead">
+<p>Parameters</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 16.6666%;">
+<col style="width: 16.6666%;">
+<col style="width: 66.6668%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Name</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>req</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">object</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Incoming XP request object (must expose <code>scheme</code>, <code>host</code> and <code>port</code>).</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph lead">
+<p>Returns</p>
+</div>
+<div class="paragraph">
+<p><strong>function | undefined</strong> — A predicate that takes the <code>Origin</code> header value and returns a boolean, or <code>undefined</code> when <code>cors.origin</code> is not configured. With <code>undefined</code>, XP&#8217;s own same-origin check stays in place.</p>
+</div>
+<div class="paragraph">
+<p>The predicate accepts an origin when:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>cors.origin</code> is <code>*</code>.</p>
+</li>
+<li>
+<p>The origin equals the app&#8217;s own origin, see <a href="#get-request-origin"><code>getRequestOrigin</code></a>.</p>
+</li>
+<li>
+<p>The origin matches an entry of <code>cors.origin</code> (literal or <code>~</code>-prefixed regex).</p>
+</li>
+<li>
+<p>The <code>Origin</code> header is missing.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The value <code>null</code> and an empty value are rejected unless an entry of <code>cors.origin</code> matches them.</p>
+</div>
+<div class="paragraph lead">
+<p>Example</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code class="language-js" data-lang="js">exports.get = function (req) {
+    return {
+        webSocket: {
+            data: {},
+            checkOrigin: corsLib.getWebSocketOriginValidator(req),
+        },
+    };
+};</code></pre>
+</div>
+</div>
+<hr>
+</div>
+<div class="sect2">
+<h3 id="resolvewebsocketoriginvalidatorconfig_req"><a class="link" href="#resolvewebsocketoriginvalidatorconfig_req"><code>resolveWebSocketOriginValidator(config, req)</code></a></h3>
+<div class="paragraph">
+<p>Low-level variant of <code>getWebSocketOriginValidator</code> that accepts an explicit config map.</p>
+</div>
+<div class="paragraph lead">
+<p>Parameters</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 16.6666%;">
+<col style="width: 16.6666%;">
+<col style="width: 66.6668%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Name</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>config</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">object</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Key/value map of configuration properties.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>req</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">object</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Incoming XP request object (must expose <code>scheme</code>, <code>host</code> and <code>port</code>).</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph lead">
+<p>Returns</p>
+</div>
+<div class="paragraph">
+<p><strong>function | undefined</strong> — The <code>checkOrigin</code> predicate, or <code>undefined</code> when <code>cors.origin</code> is not configured.</p>
+</div>
+<div class="paragraph lead">
+<p>Example</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code class="language-js" data-lang="js">var config = { 'cors.origin': 'https://console.example.com' };
+
+exports.get = function (req) {
+    return {
+        webSocket: {
+            data: {},
+            checkOrigin: corsLib.resolveWebSocketOriginValidator(config, req),
+        },
+    };
+};</code></pre>
+</div>
+</div>
+<hr>
+</div>
+<div class="sect2">
+<h3 id="get-request-origin"><a class="link" href="#get-request-origin"><code>getRequestOrigin(req)</code></a></h3>
+<div class="paragraph">
+<p>Builds the app&#8217;s own origin from the request: <code>scheme://host</code>, with the port appended only when it is not the default for the scheme. The schemes <code>ws</code> and <code>wss</code> are written as <code>http</code> and <code>https</code>.</p>
+</div>
+<div class="paragraph lead">
+<p>Parameters</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 16.6666%;">
+<col style="width: 16.6666%;">
+<col style="width: 66.6668%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Name</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>req</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">object</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Incoming XP request object (must expose <code>scheme</code>, <code>host</code> and <code>port</code>).</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph lead">
+<p>Returns</p>
+</div>
+<div class="paragraph">
+<p><strong>string | undefined</strong> — The app&#8217;s own origin, or <code>undefined</code> when <code>scheme</code> or <code>host</code> is missing.</p>
+</div>
+<div class="paragraph lead">
+<p>Example</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code class="language-js" data-lang="js">// scheme 'https', host 'api.example.com', port 443
+corsLib.getRequestOrigin(req); // 'https://api.example.com'
+
+// scheme 'http', host 'localhost', port 8080
+corsLib.getRequestOrigin(req); // 'http://localhost:8080'
+
+// scheme 'wss', host 'api.example.com', port 443
+corsLib.getRequestOrigin(req); // 'https://api.example.com'</code></pre>
+</div>
+</div>
 </div>
 </div>
 </div>
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-08-27 10:22:14 UTC
+Last updated 2026-12-13 10:58:50 UTC
 </div>
 </div>
 </body>
