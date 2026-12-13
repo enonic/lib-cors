@@ -1,7 +1,8 @@
 # @enonic-types/lib-cors
 
 TypeScript declarations for [lib-cors](https://github.com/enonic/lib-cors), the Enonic XP CORS
-library. They are published with every release, so the version matches the jar.
+library. They are generated from the library source on every release, so the version matches the
+jar.
 
 ## Setup
 
